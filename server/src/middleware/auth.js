@@ -24,3 +24,4 @@ export const protect = async (req, res, next) => {
     return res.status(401).json({ success: false, message: "Not authorized, invalid token." });
   }
 };
+console.log("Using secret:", process.env.JWT_SECRET ? "SET" : "MISSING");
