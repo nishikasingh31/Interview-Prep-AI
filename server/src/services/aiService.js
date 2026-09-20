@@ -69,7 +69,7 @@ Respond with ONLY this JSON:
 }`;
 
   const response = await groq.chat.completions.create({
-    model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
@@ -144,7 +144,7 @@ Write all ${numQuestions} questions completely — do not stop early.`;
   const estimatedTokens = Math.max(1024, numQuestions * 120);
 
   const stream = await groq.chat.completions.create({
-    model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
@@ -193,7 +193,7 @@ Evaluate this answer and respond with ONLY this JSON:
 }`;
 
   const response = await groq.chat.completions.create({
-    model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
@@ -221,7 +221,7 @@ Respond with ONLY this JSON:
 }`;
 
   const response = await groq.chat.completions.create({
-    model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
@@ -247,7 +247,7 @@ No numbering, no commentary.`;
 Do not repeat or closely resemble these already-used questions: ${existingList}`;
 
   const response = await groq.chat.completions.create({
-    model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
