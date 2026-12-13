@@ -1,6 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 
-const API = import.meta.env.VITE_API_URL; // https://interview-prep-ai-l5lt.onrender.com
+const API = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+
+const DEFAULT_CATEGORIES = {
+  technical: true,
+  behavioral: true,
+  situational: true,
+  general: true,
+};
 
 function parseQuestions(rawText) {
   return rawText
@@ -11,10 +18,12 @@ function parseQuestions(rawText) {
       const parts = line.split("|");
       if (parts.length < 3) return null;
       const [category, difficulty, ...rest] = parts;
+      const question = rest.join("|").trim();
+      if (!question) return null;
       return {
         category: category.trim().toLowerCase(),
         difficulty: difficulty.trim().toLowerCase(),
-        question: rest.join("|").trim(),
+        question,
       };
     })
     .filter(Boolean);
@@ -100,10 +109,20 @@ function QuestionCard({ q, index }) {
             rows={3}
           />
           <div className="card-actions">
-            <button className="btn btn-primary" onClick={handleSubmitAnswer} disabled={submitting}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleSubmitAnswer}
+              disabled={submitting}
+            >
               {submitting ? "Evaluating..." : "Submit Answer"}
             </button>
-            <button className="btn btn-ghost" onClick={handleShowModelAnswer} disabled={loadingModel}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={handleShowModelAnswer}
+              disabled={loadingModel}
+            >
               {loadingModel ? "Loading..." : "Show Answer"}
             </button>
           </div>
@@ -119,13 +138,21 @@ function QuestionCard({ q, index }) {
           {feedback.strengths?.length > 0 && (
             <div>
               <strong>Strengths:</strong>
-              <ul>{feedback.strengths.map((s, i) => <li key={i}>{s}</li>)}</ul>
+              <ul>
+                {feedback.strengths.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ul>
             </div>
           )}
           {feedback.gaps?.length > 0 && (
             <div>
               <strong>Gaps:</strong>
-              <ul>{feedback.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul>
+              <ul>
+                {feedback.gaps.map((g, i) => (
+                  <li key={i}>{g}</li>
+                ))}
+              </ul>
             </div>
           )}
           {feedback.improvedAnswerExample && (
@@ -143,7 +170,11 @@ function QuestionCard({ q, index }) {
           {modelAnswer.keyPoints?.length > 0 && (
             <>
               <strong>Key points:</strong>
-              <ul>{modelAnswer.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
+              <ul>
+                {modelAnswer.keyPoints.map((k, i) => (
+                  <li key={i}>{k}</li>
+                ))}
+              </ul>
             </>
           )}
         </div>
@@ -152,51 +183,44 @@ function QuestionCard({ q, index }) {
   );
 }
 
-const handleReset = () => {
-  // stop any running stream
-  eventSourceRef.current?.close();
-  eventSourceRef.current = null;
-
-  // form back to defaults
-  setRole("");
-  setExperienceLevel("Junior");
-  setNumQuestions(5);
-  setDifficulty("mixed");
-  setCategories({
-    technical: true,
-    behavioral: true,
-    situational: true,
-    general: true,
-  });
-
-  // clear output
-  setStreamedText("");
-  setParsedQuestions([]);
-  setIsStreaming(false);
-  setError("");
-};
-
 export default function Dashboard() {
   const [role, setRole] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("Junior");
   const [numQuestions, setNumQuestions] = useState(5);
   const [difficulty, setDifficulty] = useState("mixed");
-  const [categories, setCategories] = useState({
-    technical: true,
-    behavioral: true,
-    situational: true,
-    general: true,
-  });
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [streamedText, setStreamedText] = useState("");
   const [parsedQuestions, setParsedQuestions] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState("");
+  const [runId, setRunId] = useState(0); // new key per generation so cards start fresh
   const eventSourceRef = useRef(null);
 
   // close the stream if the user leaves the page
   useEffect(() => () => eventSourceRef.current?.close(), []);
 
-  const toggleCategory = (cat) => setCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
+  const toggleCategory = (cat) =>
+    setCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
+
+  const handleReset = () => {
+    // stop any running stream
+    eventSourceRef.current?.close();
+    eventSourceRef.current = null;
+
+    // form back to defaults
+    setRole("");
+    setExperienceLevel("Junior");
+    setNumQuestions(5);
+    setDifficulty("mixed");
+    setCategories(DEFAULT_CATEGORIES);
+
+    // clear output
+    setStreamedText("");
+    setParsedQuestions([]);
+    setIsStreaming(false);
+    setError("");
+    setRunId((r) => r + 1);
+  };
 
   const handleGenerate = (e) => {
     e.preventDefault();
@@ -221,10 +245,11 @@ export default function Dashboard() {
     eventSourceRef.current?.close();
     setStreamedText("");
     setParsedQuestions([]);
+    setRunId((r) => r + 1);
     setIsStreaming(true);
 
     const params = new URLSearchParams({
-      role,
+      role: role.trim(),
       experienceLevel,
       numQuestions: String(numQuestions),
       difficulty,
@@ -262,6 +287,8 @@ export default function Dashboard() {
     es.onerror = async () => {
       es.close();
       if (finished) return;
+      // ignore errors from a stream that was already replaced or reset
+      if (eventSourceRef.current !== es) return;
       setIsStreaming(false);
 
       // EventSource can't read status codes, so check the token with a normal request
@@ -273,6 +300,10 @@ export default function Dashboard() {
           localStorage.removeItem("token");
           setError("Session expired. Please log in again.");
           // window.location.href = "/login";
+          return;
+        }
+        if (res.status === 429) {
+          setError("Too many requests. Please wait a few minutes and try again.");
           return;
         }
       } catch {
@@ -304,58 +335,3 @@ export default function Dashboard() {
         </select>
 
         <label>Difficulty</label>
-        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-          <option value="mixed">Mixed (easy, medium, hard)</option>
-          <option value="easy">Easy</option>
-          <option value="medium">Medium</option>
-          <option value="hard">Hard</option>
-        </select>
-
-        <label>Question types</label>
-        <div className="category-checkboxes">
-          {Object.keys(categories).map((cat) => (
-            <label key={cat} className="checkbox-label">
-              <input type="checkbox" checked={categories[cat]} onChange={() => toggleCategory(cat)} />
-              {cat.charAt(0).toUpperCase() + cat.slice(1)}
-            </label>
-          ))}
-        </div>
-
-        <label>Number of questions</label>
-        <input
-          type="number"
-          min={1}
-          max={20}
-          value={numQuestions}
-          onChange={(e) => setNumQuestions(Number(e.target.value))}
-        />
-
-        <div className="card-actions">
-          <button type="submit" className="btn btn-primary" disabled={isStreaming}>
-            {isStreaming ? "Generating..." : "Generate questions"}
-          </button>
-        </div>
-      </form>
-
-      {error && <p className="error-text">{error}</p>}
-
-      {isStreaming && (
-        <div className="stream-output">
-          <h2>Generating...</h2>
-          <pre className="stream-text">
-            {streamedText}
-            <span className="cursor-blink">▌</span>
-          </pre>
-        </div>
-      )}
-
-      {!isStreaming && parsedQuestions.length > 0 && (
-        <div className="question-list">
-          {parsedQuestions.map((q, i) => (
-            <QuestionCard key={i} q={q} index={i} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
