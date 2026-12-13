@@ -12,7 +12,7 @@ const DEFAULT_CATEGORIES = {
 function parseQuestions(rawText) {
   return rawText
     .split("\n")
-    .map((line) => line.trim().replace(/^[-*\d.)\s]+/, "")) // strip numbering/bullets
+    .map((line) => line.trim().replace(/^[-*\d.)\s]+/, ""))
     .filter((line) => line.includes("|"))
     .map((line) => {
       const parts = line.split("|");
@@ -37,15 +37,13 @@ function QuestionCard({ q, index }) {
   const [loadingModel, setLoadingModel] = useState(false);
   const [error, setError] = useState("");
 
-  const getHeaders = () => ({
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${localStorage.getItem("token")}`,
-  });
-
   const callApi = async (path, body) => {
     const res = await fetch(`${API}${path}`, {
       method: "POST",
-      headers: getHeaders(),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
@@ -193,28 +191,24 @@ export default function Dashboard() {
   const [parsedQuestions, setParsedQuestions] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState("");
-  const [runId, setRunId] = useState(0); // new key per generation so cards start fresh
+  const [runId, setRunId] = useState(0);
   const eventSourceRef = useRef(null);
 
-  // close the stream if the user leaves the page
   useEffect(() => () => eventSourceRef.current?.close(), []);
 
   const toggleCategory = (cat) =>
     setCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
 
   const handleReset = () => {
-    // stop any running stream
     eventSourceRef.current?.close();
     eventSourceRef.current = null;
 
-    // form back to defaults
     setRole("");
     setExperienceLevel("Junior");
     setNumQuestions(5);
     setDifficulty("mixed");
     setCategories(DEFAULT_CATEGORIES);
 
-    // clear output
     setStreamedText("");
     setParsedQuestions([]);
     setIsStreaming(false);
@@ -226,7 +220,6 @@ export default function Dashboard() {
     e.preventDefault();
     setError("");
 
-    // validate first, before touching any state
     const selectedCategories = Object.entries(categories)
       .filter(([, checked]) => checked)
       .map(([cat]) => cat);
@@ -287,11 +280,9 @@ export default function Dashboard() {
     es.onerror = async () => {
       es.close();
       if (finished) return;
-      // ignore errors from a stream that was already replaced or reset
-      if (eventSourceRef.current !== es) return;
+      if (eventSourceRef.current !== es) return; // stream was reset or replaced
       setIsStreaming(false);
 
-      // EventSource can't read status codes, so check the token with a normal request
       try {
         const res = await fetch(`${API}/api/questions/mine`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -299,7 +290,6 @@ export default function Dashboard() {
         if (res.status === 401) {
           localStorage.removeItem("token");
           setError("Session expired. Please log in again.");
-          // window.location.href = "/login";
           return;
         }
         if (res.status === 429) {
@@ -317,6 +307,7 @@ export default function Dashboard() {
   return (
     <div className="dashboard">
       <h1>Generate Interview Questions</h1>
+
       <form onSubmit={handleGenerate} className="generator-form">
         <label>Job role</label>
         <input
@@ -335,3 +326,75 @@ export default function Dashboard() {
         </select>
 
         <label>Difficulty</label>
+        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <option value="mixed">Mixed (easy, medium, hard)</option>
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+
+        <label>Question types</label>
+        <div className="category-checkboxes">
+          {Object.keys(categories).map((cat) => (
+            <label key={cat} className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={categories[cat]}
+                onChange={() => toggleCategory(cat)}
+              />
+              {cat.charAt(0).toUpperCase() + cat.slice(1)}
+            </label>
+          ))}
+        </div>
+
+        <label>Number of questions</label>
+        <input
+          type="number"
+          min={1}
+          max={20}
+          value={numQuestions}
+          onChange={(e) => setNumQuestions(Number(e.target.value))}
+        />
+
+        {/* Generate + Reset buttons */}
+        <div
+          className="card-actions"
+          style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}
+        >
+          <button type="submit" className="btn btn-primary" disabled={isStreaming}>
+            {isStreaming ? "Generating..." : "Generate questions"}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleReset}
+            style={{ background: "#6b7280" }}
+          >
+            Reset
+          </button>
+        </div>
+      </form>
+
+      {error && <p className="error-text">{error}</p>}
+
+      {isStreaming && (
+        <div className="stream-output">
+          <h2>Generating...</h2>
+          <pre className="stream-text">
+            {streamedText}
+            <span className="cursor-blink">▌</span>
+          </pre>
+        </div>
+      )}
+
+      {!isStreaming && parsedQuestions.length > 0 && (
+        <div className="question-list">
+          {parsedQuestions.map((q, i) => (
+            <QuestionCard key={`${runId}-${i}`} q={q} index={i} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
