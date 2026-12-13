@@ -18,6 +18,9 @@ Interview Prep AI is a full-stack web app that helps job seekers practice for in
 - **Configurable generation** — Pick exact difficulty and question categories, or use a one-click "Basic Questions" preset for fresher-level practice
 - **Polished UI** — Animated transitions with Framer Motion and icons via Lucide React
 
+## Demo Video
+https://github.com/user-attachments/assets/7faf2fe0-f4fd-4eed-b89d-4cb4ca417d72
+
 ## Tech Stack
 
 **Frontend**
