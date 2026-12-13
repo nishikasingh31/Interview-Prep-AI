@@ -1,11 +1,11 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, "");
+const API = import.meta.env.VITE_API_URL; // https://interview-prep-ai-l5lt.onrender.com
 
 function parseQuestions(rawText) {
   return rawText
     .split("\n")
-    .map((line) => line.trim())
+    .map((line) => line.trim().replace(/^[-*\d.)\s]+/, "")) // strip numbering/bullets
     .filter((line) => line.includes("|"))
     .map((line) => {
       const parts = line.split("|");
@@ -28,21 +28,36 @@ function QuestionCard({ q, index }) {
   const [loadingModel, setLoadingModel] = useState(false);
   const [error, setError] = useState("");
 
-  const authHeader = { Authorization: `Bearer ${localStorage.getItem("token")}` };
+  const getHeaders = () => ({
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
+  });
+
+  const callApi = async (path, body) => {
+    const res = await fetch(`${API}${path}`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      localStorage.removeItem("token");
+      throw new Error(data.message || "Session expired. Please log in again.");
+    }
+    if (!res.ok || !data.success) throw new Error(data.message || "Request failed.");
+    return data.data;
+  };
 
   const handleSubmitAnswer = async () => {
     if (!answer.trim()) return;
     setSubmitting(true);
     setError("");
     try {
-      const res = await fetch(`${API_URL}/api/answers`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader },
-        body: JSON.stringify({ question: q.question, userAnswer: answer }),
+      const data = await callApi("/api/answers", {
+        question: q.question,
+        userAnswer: answer,
       });
-      const data = await res.json();
-      if (!data.success) throw new Error(data.message);
-      setFeedback(data.data.feedback);
+      setFeedback(data.feedback);
     } catch (err) {
       setError(err.message || "Failed to get feedback.");
     } finally {
@@ -54,14 +69,8 @@ function QuestionCard({ q, index }) {
     setLoadingModel(true);
     setError("");
     try {
-      const res = await fetch(`${API_URL}/api/answers/model-answer`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader },
-        body: JSON.stringify({ question: q.question }),
-      });
-      const data = await res.json();
-      if (!data.success) throw new Error(data.message);
-      setModelAnswer(data.data);
+      const data = await callApi("/api/answers/model-answer", { question: q.question });
+      setModelAnswer(data);
     } catch (err) {
       setError(err.message || "Failed to load model answer.");
     } finally {
@@ -72,12 +81,12 @@ function QuestionCard({ q, index }) {
   return (
     <div className="question-card">
       <div className="question-meta">
-        <span className={`badge badge-category-${q.category}`}>
-          {q.category}
-        </span>
+        <span className={`badge badge-category-${q.category}`}>{q.category}</span>
         <span className={`badge badge-difficulty-${q.difficulty}`}>{q.difficulty}</span>
       </div>
-      <p className="question-text">{index + 1}. {q.question}</p>
+      <p className="question-text">
+        {index + 1}. {q.question}
+      </p>
 
       {error && <p className="error-text">{error}</p>}
 
@@ -104,7 +113,9 @@ function QuestionCard({ q, index }) {
       {feedback && (
         <div className="feedback-box">
           <div className="feedback-score">Score: {feedback.score}/10</div>
-          <p><strong>Feedback:</strong> {feedback.overallFeedback}</p>
+          <p>
+            <strong>Feedback:</strong> {feedback.overallFeedback}
+          </p>
           {feedback.strengths?.length > 0 && (
             <div>
               <strong>Strengths:</strong>
@@ -118,7 +129,9 @@ function QuestionCard({ q, index }) {
             </div>
           )}
           {feedback.improvedAnswerExample && (
-            <p><strong>Stronger answer example:</strong> {feedback.improvedAnswerExample}</p>
+            <p>
+              <strong>Stronger answer example:</strong> {feedback.improvedAnswerExample}
+            </p>
           )}
         </div>
       )}
@@ -139,63 +152,52 @@ function QuestionCard({ q, index }) {
   );
 }
 
-const DEFAULT_CATEGORIES = {
-  technical: true,
-  behavioral: true,
-  situational: true,
-  general: true,
-};
-
 export default function Dashboard() {
   const [role, setRole] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("Junior");
   const [numQuestions, setNumQuestions] = useState(5);
   const [difficulty, setDifficulty] = useState("mixed");
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState({
+    technical: true,
+    behavioral: true,
+    situational: true,
+    general: true,
+  });
   const [streamedText, setStreamedText] = useState("");
   const [parsedQuestions, setParsedQuestions] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState("");
   const eventSourceRef = useRef(null);
 
-  const toggleCategory = (cat) => {
-    setCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
-  };
+  // close the stream if the user leaves the page
+  useEffect(() => () => eventSourceRef.current?.close(), []);
 
-  const handleReset = () => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
-    setRole("");
-    setExperienceLevel("Junior");
-    setNumQuestions(5);
-    setDifficulty("mixed");
-    setCategories(DEFAULT_CATEGORIES);
-    setStreamedText("");
-    setParsedQuestions([]);
-    setIsStreaming(false);
-    setError("");
-  };
+  const toggleCategory = (cat) => setCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
 
   const handleGenerate = (e) => {
     e.preventDefault();
     setError("");
-    setStreamedText("");
-    setParsedQuestions([]);
-    setIsStreaming(true);
 
-    if (eventSourceRef.current) eventSourceRef.current.close();
-
+    // validate first, before touching any state
     const selectedCategories = Object.entries(categories)
       .filter(([, checked]) => checked)
       .map(([cat]) => cat);
 
     if (selectedCategories.length === 0) {
       setError("Select at least one question type.");
-      setIsStreaming(false);
       return;
     }
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setError("Please log in first.");
+      return;
+    }
+
+    eventSourceRef.current?.close();
+    setStreamedText("");
+    setParsedQuestions([]);
+    setIsStreaming(true);
 
     const params = new URLSearchParams({
       role,
@@ -203,26 +205,57 @@ export default function Dashboard() {
       numQuestions: String(numQuestions),
       difficulty,
       categories: selectedCategories.join(","),
-      token: localStorage.getItem("token"),
+      token,
     });
 
-    const es = new EventSource(`${API_URL}/api/questions/stream?${params.toString()}`);
+    const es = new EventSource(`${API}/api/questions/stream?${params.toString()}`);
     eventSourceRef.current = es;
+    let finished = false;
 
     es.onmessage = (event) => {
-      const data = JSON.parse(event.data);
+      let data;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (data.error) {
+        finished = true;
+        setError(data.error);
+        setIsStreaming(false);
+        es.close();
+        return;
+      }
       if (data.token) setStreamedText((prev) => prev + data.token);
       if (data.done) {
-        setParsedQuestions(parseQuestions(data.fullText));
+        finished = true;
+        setParsedQuestions(parseQuestions(data.fullText || ""));
         setIsStreaming(false);
         es.close();
       }
     };
 
-    es.onerror = () => {
-      setError("Connection lost while streaming. Please try again.");
-      setIsStreaming(false);
+    es.onerror = async () => {
       es.close();
+      if (finished) return;
+      setIsStreaming(false);
+
+      // EventSource can't read status codes, so check the token with a normal request
+      try {
+        const res = await fetch(`${API}/api/questions/mine`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 401) {
+          localStorage.removeItem("token");
+          setError("Session expired. Please log in again.");
+          // window.location.href = "/login";
+          return;
+        }
+      } catch {
+        setError("Cannot reach the server. It may be waking up, try again in a minute.");
+        return;
+      }
+      setError("Connection lost while streaming. Please try again.");
     };
   };
 
@@ -231,7 +264,12 @@ export default function Dashboard() {
       <h1>Generate Interview Questions</h1>
       <form onSubmit={handleGenerate} className="generator-form">
         <label>Job role</label>
-        <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Backend Developer" required />
+        <input
+          value={role}
+          onChange={(e) => setRole(e.target.value)}
+          placeholder="e.g. Backend Developer"
+          required
+        />
 
         <label>Experience level</label>
         <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)}>
@@ -253,25 +291,24 @@ export default function Dashboard() {
         <div className="category-checkboxes">
           {Object.keys(categories).map((cat) => (
             <label key={cat} className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={categories[cat]}
-                onChange={() => toggleCategory(cat)}
-              />
+              <input type="checkbox" checked={categories[cat]} onChange={() => toggleCategory(cat)} />
               {cat.charAt(0).toUpperCase() + cat.slice(1)}
             </label>
           ))}
         </div>
 
         <label>Number of questions</label>
-        <input type="number" min={1} max={20} value={numQuestions} onChange={(e) => setNumQuestions(e.target.value)} />
+        <input
+          type="number"
+          min={1}
+          max={20}
+          value={numQuestions}
+          onChange={(e) => setNumQuestions(Number(e.target.value))}
+        />
 
         <div className="card-actions">
           <button type="submit" className="btn btn-primary" disabled={isStreaming}>
             {isStreaming ? "Generating..." : "Generate questions"}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={handleReset} disabled={isStreaming}>
-            Reset
           </button>
         </div>
       </form>
