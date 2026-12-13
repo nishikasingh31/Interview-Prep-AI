@@ -14,12 +14,21 @@ connectDB();
 
 app.set("trust proxy", 1);
 
+const FRONTEND_URL = "https://interview-prep-ai-nishika-singh.vercel.app";
+const allowedOrigins = [FRONTEND_URL, "http://localhost:5173"];
+
 app.use(cors({
-  origin: "https://interview-prep-ai-nishika-singh.vercel.app",
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    cb(new Error("CORS blocked: " + origin));
+  },
   credentials: true,
 }));
 
 app.use(express.json());
+
+// Root: send visitors to the frontend
+app.get("/", (req, res) => res.redirect(FRONTEND_URL));
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -39,4 +48,3 @@ const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
 
 console.log("GROQ key loaded:", process.env.GROQ_API_KEY ? "YES" : "NO");
-console.log("GROQ key length:", process.env.GROQ_API_KEY?.length);
