@@ -152,6 +152,30 @@ function QuestionCard({ q, index }) {
   );
 }
 
+const handleReset = () => {
+  // stop any running stream
+  eventSourceRef.current?.close();
+  eventSourceRef.current = null;
+
+  // form back to defaults
+  setRole("");
+  setExperienceLevel("Junior");
+  setNumQuestions(5);
+  setDifficulty("mixed");
+  setCategories({
+    technical: true,
+    behavioral: true,
+    situational: true,
+    general: true,
+  });
+
+  // clear output
+  setStreamedText("");
+  setParsedQuestions([]);
+  setIsStreaming(false);
+  setError("");
+};
+
 export default function Dashboard() {
   const [role, setRole] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("Junior");
@@ -282,9 +306,9 @@ export default function Dashboard() {
         <label>Difficulty</label>
         <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
           <option value="mixed">Mixed (easy, medium, hard)</option>
-          <option value="easy">Basic / Easy only</option>
-          <option value="medium">Medium only</option>
-          <option value="hard">Hard only</option>
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
         </select>
 
         <label>Question types</label>
