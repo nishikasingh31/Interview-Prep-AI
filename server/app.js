@@ -2,12 +2,14 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './src/routes/authRoutes.js';
 import interviewRoutes from './src/routes/interviewRoutes.js'; // your questions router
-import answerRoutes from './src/routes/answerRoutes.js';       // adjust to your real filename
+import answerRoutes from './src/routes/answerRoutes.js';
 
 const app = express();
 
+const FRONTEND_URL = "https://interview-prep-ai-nishika-singh.vercel.app";
+
 const allowedOrigins = [
-  "https://interview-prep-ai-nishika-singh.vercel.app",
+  FRONTEND_URL,
 ];
 
 app.use(cors({
@@ -20,15 +22,17 @@ app.use(cors({
 
 app.use(express.json());
 
-app.get('/', (req, res) => {
-  res.json({ success: true, message: 'Interview Prep API is running' });
-});
+// Root: send visitors to the frontend
+app.get('/', (req, res) => res.redirect(FRONTEND_URL));
+
+// Health check for Render (set Health Check Path to /health in Render settings)
+app.get('/health', (req, res) => res.json({ ok: true }));
 
 app.use('/api/auth', authRoutes);
-app.use('/api/questions', interviewRoutes);  
-app.use('/api/answers', answerRoutes);      
+app.use('/api/questions', interviewRoutes);
+app.use('/api/answers', answerRoutes);
 
-// JSON 404 that shows the exact path that failed
+// 404 handler must be LAST
 app.use((req, res) => {
   res.status(404).json({
     success: false,
