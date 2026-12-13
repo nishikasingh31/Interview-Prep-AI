@@ -321,7 +321,7 @@ export default function Dashboard() {
         <select value={experienceLevel} onChange={(e) => setExperienceLevel(e.target.value)}>
           <option value="Fresher">Fresher</option>
           <option value="Junior">Junior</option>
-          <option value="Mid">Mid</option>
+          <option value="Mid">Mid-level</option>
           <option value="Senior">Senior</option>
         </select>
 
@@ -369,7 +369,6 @@ export default function Dashboard() {
             type="button"
             className="btn btn-primary"
             onClick={handleReset}
-            style={{ background: "#6b7280" }}
           >
             Reset
           </button>
