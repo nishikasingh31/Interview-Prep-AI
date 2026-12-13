@@ -1,25 +1,39 @@
 import express from 'express';
 import cors from 'cors';
 import authRoutes from './src/routes/authRoutes.js';
-import interviewRoutes from './src/routes/interviewRoutes.js';
+import interviewRoutes from './src/routes/interviewRoutes.js'; // your questions router
+import answerRoutes from './src/routes/answerRoutes.js';       // adjust to your real filename
 
 const app = express();
 
-//middleware
+const allowedOrigins = [
+  "https://interview-prep-ai-nishika-singh.vercel.app",
+];
+
 app.use(cors({
-  origin: "https://interview-prep-ai-nishika-singh.vercel.app",
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    cb(new Error("CORS blocked: " + origin));
+  },
   credentials: true,
 }));
 
 app.use(express.json());
 
-// Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/interview', interviewRoutes);
-
-// test route to confirm server works
 app.get('/', (req, res) => {
-  res.send('AI Interview Prep API is running');
+  res.json({ success: true, message: 'Interview Prep API is running' });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/questions', interviewRoutes);  
+app.use('/api/answers', answerRoutes);      
+
+// JSON 404 that shows the exact path that failed
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route not found: ${req.method} ${req.originalUrl}`,
+  });
 });
 
 export default app;
