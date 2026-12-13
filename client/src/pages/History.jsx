@@ -1,116 +1,87 @@
 import { useEffect, useState } from "react";
-import client from "../api/client.js";
+import client from "../api/client";
 
-const capitalize = (word) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : "");
+// Always returns an array, whatever shape the backend sends
+function toArray(body) {
+  if (Array.isArray(body)) return body;
+  if (!body || typeof body !== "object") return [];
+  for (const key of ["sets", "data", "questionSets", "answers", "history", "items", "results"]) {
+    if (Array.isArray(body[key])) return body[key];
+    if (body[key] && typeof body[key] === "object") {
+      const nested = toArray(body[key]);
+      if (nested.length) return nested;
+    }
+  }
+  return [];
+}
 
 export default function History() {
-  const [tab, setTab] = useState("searches");
-  const [answers, setAnswers] = useState([]);
-  const [questionSets, setQuestionSets] = useState([]);
+  const [sets, setSets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchAll = async () => {
+    let cancelled = false;
+
+    (async () => {
       try {
-        const [answersRes, setsRes] = await Promise.all([
-          client.get("/api/answers/mine"),
-          client.get("/api/questions/mine"),
-        ]);
-        setAnswers(answersRes.data.data);
-        setQuestionSets(setsRes.data.data);
+        const { data } = await client.get("/api/questions/mine");
+        console.log("History response:", data); // check the real shape here
+        if (!cancelled) setSets(toArray(data));
       } catch (err) {
-        setError(err.response?.data?.message || "Failed to load history.");
+        if (cancelled) return;
+        const status = err.response?.status;
+        if (status === 429) setError("Too many requests. Please wait a few minutes and refresh.");
+        else if (status === 401) setError("Session expired. Please log in again.");
+        else setError(err.response?.data?.message || "Could not load history.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
+    })();
+
+    return () => {
+      cancelled = true;
     };
-    fetchAll();
   }, []);
 
   if (loading) return <p className="status-text">Loading history...</p>;
   if (error) return <p className="error-text">{error}</p>;
+  if (!sets.length) {
+    return <p className="status-text">No history yet. Generate some questions first.</p>;
+  }
 
   return (
-    <div className="history-page">
-      <h1>Your History</h1>
+    <div className="history">
+      <h1>History</h1>
 
-      <div className="tabs">
-        <button
-          className={`tab ${tab === "searches" ? "tab-active" : ""}`}
-          onClick={() => setTab("searches")}
-        >
-          Past searches ({questionSets.length})
-        </button>
-        <button
-          className={`tab ${tab === "answers" ? "tab-active" : ""}`}
-          onClick={() => setTab("answers")}
-        >
-          Answered questions ({answers.length})
-        </button>
-      </div>
+      {sets.map((set, idx) => {
+        const questions = Array.isArray(set?.questions) ? set.questions : [];
+        return (
+          <div key={set?._id || set?.id || idx} className="question-card">
+            <h3>
+              {set?.role || "Question set"}
+              {set?.experienceLevel ? ` (${set.experienceLevel})` : ""}
+            </h3>
 
-      {tab === "searches" && (
-        questionSets.length === 0 ? (
-          <p className="status-text">No searches yet - generate some questions first.</p>
-        ) : (
-          <div className="history-list">
-            {questionSets.map((set) => (
-              <div key={set._id} className="question-card">
-                <p className="question-text">
-                  <strong>{set.role}</strong> - {capitalize(set.experienceLevel)} Level (
-                  {set.questions.length} Questions)
-                </p>
-                <p className="history-date">{new Date(set.createdAt).toLocaleString()}</p>
-                <details>
-                  <summary>View questions</summary>
-                  <div className="history-question-list">
-                    {set.questions.map((q, i) => (
-                      <div key={i} className="history-question-item">
-                        <div className="question-meta">
-                          <span className={`badge badge-category-${q.category}`}>
-                            {q.category}
-                          </span>
-                          <span className={`badge badge-difficulty-${q.difficulty}`}>
-                            {q.difficulty}
-                          </span>
-                        </div>
-                        <p className="question-text">
-                          {i + 1}. {q.question}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              </div>
-            ))}
+            {set?.createdAt && (
+              <p className="status-text">{new Date(set.createdAt).toLocaleString()}</p>
+            )}
+
+            {questions.length > 0 ? (
+              <ol>
+                {questions.map((q, i) => (
+                  <li key={q?._id || i}>
+                    {typeof q === "string" ? q : q?.question}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              // fallback for items that are a single question/answer record
+              <p>{set?.question || "No questions saved in this set."}</p>
+            )}
           </div>
-        )
-      )}
-
-      {tab === "answers" && (
-        answers.length === 0 ? (
-          <p className="status-text">No answers submitted yet.</p>
-        ) : (
-          <div className="history-list">
-            {answers.map((a) => (
-              <div key={a._id} className="question-card">
-                <p className="question-text">{a.question}</p>
-                <p>
-                  <strong>Your answer:</strong> {a.userAnswer}
-                </p>
-                {a.feedback && (
-                  <div className="feedback-box">
-                    <div className="feedback-score">Score: {a.feedback.score}/10</div>
-                    <p>{a.feedback.overallFeedback}</p>
-                  </div>
-                )}
-                <p className="history-date">{new Date(a.createdAt).toLocaleString()}</p>
-              </div>
-            ))}
-          </div>
-        )
-      )}
+        );
+      })}
     </div>
   );
 }
