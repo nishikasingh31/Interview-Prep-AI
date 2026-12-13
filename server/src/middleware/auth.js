@@ -21,7 +21,14 @@ export const protect = async (req, res, next) => {
 
     next();
   } catch (err) {
-    return res.status(401).json({ success: false, message: "Not authorized, invalid token." });
+    console.error("Auth error:", err.name, err.message);
+
+    if (err.name === "TokenExpiredError") {
+      return res.status(401).json({ success: false, message: "Session expired, please log in again." });
+    }
+    if (err.name === "JsonWebTokenError") {
+      return res.status(401).json({ success: false, message: "Invalid token, please log in again." });
+    }
+    return res.status(500).json({ success: false, message: "Server error." });
   }
 };
-console.log("Using secret:", process.env.JWT_SECRET ? "SET" : "MISSING");
